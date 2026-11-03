@@ -4,6 +4,8 @@ import { Level } from 'level';
 import path from 'node:path';
 
 const DEFAULT_COLLECTION = 'default_collection';
+// setTimeout fires right away when the delay doesn't fit into 32 bits (~24.8 days)
+const MAX_TIMEOUT_MS = 2 ** 31 - 1;
 
 export default class LevelDBKeyValueAdapter implements KeyValueAdapter {
   options: AdapterOptions;
@@ -53,10 +55,13 @@ export default class LevelDBKeyValueAdapter implements KeyValueAdapter {
     }
     await db.put(key, JSON.stringify(dataToSave));
 
-    if (!expiresInSeconds) return;
+    const delayMs = (expiresInSeconds || 0) * 1000;
+    // a longer-living key is deleted by get or listByPrefix once it is expired
+    if (!delayMs || delayMs > MAX_TIMEOUT_MS) return;
     setTimeout(async () => {
-      await db.del(key).catch(() => null);
-    }, (expiresInSeconds || 0) * 1000);
+      // get deletes the key only when it is expired: it may have been set again with a later expiration
+      await this.get(key, collection).catch(() => null);
+    }, delayMs);
   }
 
   async get(key, collection?: string) {
