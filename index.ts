@@ -86,7 +86,7 @@ export default class LevelDBKeyValueAdapter implements KeyValueAdapter {
 
     const db = this.getDb(collection);
     const results: Record<string, string>[] = [];
-    const upperBound = `${prefix}\xFF`;
+    const upperBound = `${prefix}\u{10FFFF}`;
 
     for await (const [key, value] of db.iterator({ gte: prefix, lt: upperBound })) {
       const parsed = JSON.parse(String(value));
