@@ -1,4 +1,4 @@
-import { RAMLock } from "adminforth";
+import { afLogger, RAMLock } from "adminforth";
 import type { KeyValueAdapter } from "adminforth";
 import { AdapterOptions } from "./types.js";
 import { Level } from 'level';
@@ -46,6 +46,11 @@ export default class LevelDBKeyValueAdapter implements KeyValueAdapter {
         ? path.join(this.options.dbPath, collection)
         : this.options.dbPath;
       db = new Level(dbPath, this.options.dbOptions || {});
+      db.open().catch((e) => {
+        afLogger.error(`LevelDB store ${dbPath} did not open, only one process can use it at a time: ${e.cause ?? e}`);
+        // a store that failed to open stays closed, so a new one is made for the next call
+        setTimeout(() => this.dbs.delete(collectionKey), 1000).unref();
+      });
       this.dbs.set(collectionKey, db);
     }
     return db;
@@ -84,7 +89,7 @@ export default class LevelDBKeyValueAdapter implements KeyValueAdapter {
   }
 
   private async read(key: string, collection?: string): Promise<{ value: any; expired: boolean } | null> {
-    const value = await this.getDb(collection).get(key).catch(() => null);
+    const value = key == null ? null : await this.getDb(collection).get(key);
     if (value === undefined || value === null) return null;
     const parsed = JSON.parse(value);
     return { value: parsed.value, expired: Boolean(parsed.expireAt && Date.now() > parsed.expireAt) };
